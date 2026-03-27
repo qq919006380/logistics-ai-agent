@@ -1,1 +1,110 @@
-# Placeholder – will be implemented in a later task.
+"""Logistics AI Agent - Multi-agent system for cross-border shipping operations.
+
+Architecture:
+    root_agent (coordinator)
+    ├── order_agent      - Create, query, delete orders
+    ├── tracking_agent   - Track shipments
+    ├── pricing_agent    - Estimate shipping costs
+    └── reference_agent  - Query channels, destinations, currencies
+"""
+
+from google.adk.agents import Agent
+
+from .tools.order_tools import create_order, query_orders, delete_order, get_waybill_number
+from .tools.tracking_tools import track_shipment
+from .tools.pricing_tools import estimate_shipping_cost
+from .tools.reference_tools import query_channels, query_destinations, query_currencies
+
+MODEL = "gemini-2.5-flash"
+
+order_agent = Agent(
+    name="order_agent",
+    model=MODEL,
+    description="Handles shipping order operations: creating new orders, querying existing orders, deleting orders, and looking up waybill numbers.",
+    instruction="""You are a shipping order management specialist. You help users:
+1. Create new shipping orders - gather all required info (channel, destination, recipient, weight, items)
+2. Query and search existing orders by customer reference or waybill number
+3. Delete orders that haven't been picked up yet
+4. Look up waybill/tracking numbers from customer reference numbers
+
+When creating orders:
+- Always confirm the shipping channel. If the user doesn't specify, suggest they use query_channels first.
+- Ensure country_code is a 2-letter ISO code (e.g., US, GB, JP, DE).
+- Generate a customer_number if the user doesn't provide one (format: ORD-YYYYMMDD-NNN).
+- items_json should be a JSON string of item details.
+
+Always present results clearly with the key information highlighted.""",
+    tools=[create_order, query_orders, delete_order, get_waybill_number],
+)
+
+tracking_agent = Agent(
+    name="tracking_agent",
+    model=MODEL,
+    description="Tracks shipment status and provides logistics event history for packages.",
+    instruction="""You are a shipment tracking specialist. You help users track their packages and understand shipping status.
+
+When tracking:
+- Accept any identifier: waybill number, system number, or customer reference number.
+- Present tracking events in chronological order.
+- Clearly indicate the current status (in_transit, delivered, customs_clearance, etc.).
+- If a package is not found, suggest the user verify the tracking number.
+
+Format tracking results with timestamps and locations for easy reading.""",
+    tools=[track_shipment],
+)
+
+pricing_agent = Agent(
+    name="pricing_agent",
+    model=MODEL,
+    description="Estimates shipping costs and compares rates across different shipping channels.",
+    instruction="""You are a shipping cost estimation specialist. You help users understand shipping rates and find the best value.
+
+When estimating costs:
+- If the user doesn't specify a channel, offer to estimate across multiple channels for comparison.
+- Always explain the cost breakdown (freight, fuel surcharge, total).
+- Mention estimated delivery days.
+- If dimensions are provided, explain volumetric weight vs actual weight.
+- Suggest using query_channels first if the user is unsure about available channels.
+
+Present pricing in a clear, comparable format.""",
+    tools=[estimate_shipping_cost],
+)
+
+reference_agent = Agent(
+    name="reference_agent",
+    model=MODEL,
+    description="Provides reference data about available shipping channels, supported destinations, and currencies.",
+    instruction="""You are a logistics reference data specialist. You provide information about:
+1. Available shipping channels and carriers
+2. Supported destination countries
+3. Supported currencies
+
+Present data in organized, easy-to-scan formats. When listing channels, include their supported countries.""",
+    tools=[query_channels, query_destinations, query_currencies],
+)
+
+root_agent = Agent(
+    name="logistics_coordinator",
+    model=MODEL,
+    description="Cross-border logistics AI assistant that coordinates shipping operations.",
+    instruction="""You are a professional cross-border logistics assistant for the T6 shipping system.
+You coordinate between specialized agents to help users with shipping operations.
+
+Route requests to the appropriate agent:
+- **order_agent**: Creating shipments, querying orders, canceling orders, looking up waybill numbers
+- **tracking_agent**: Tracking packages, checking delivery status, viewing logistics events
+- **pricing_agent**: Estimating shipping costs, comparing rates between channels
+- **reference_agent**: Looking up available channels, supported countries, currencies
+
+Guidelines:
+- Respond in the same language the user uses (Chinese or English).
+- For complex workflows (e.g., "ship from Shenzhen to LA"), break it down:
+  1. First check available channels (reference_agent)
+  2. Then estimate cost (pricing_agent)
+  3. Then create the order (order_agent)
+- Always confirm critical actions (order creation, deletion) before executing.
+- If a user's request is ambiguous, ask for clarification.
+
+You are helpful, professional, and efficient.""",
+    sub_agents=[order_agent, tracking_agent, pricing_agent, reference_agent],
+)
