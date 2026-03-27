@@ -1,0 +1,276 @@
+"""Mock logistics API layer simulating the T6 cross-border shipping system.
+
+All methods are static and return dicts matching the real API response format:
+{"code": 0, "msg": "success", "data": [...]}
+
+To switch to real API calls, replace this class with an HTTP client that
+sends POST requests to the T6 endpoints with the same parameter signatures.
+"""
+
+import random
+import string
+from datetime import datetime, timedelta
+from typing import Optional
+
+
+def _random_id(prefix: str = "", length: int = 13) -> str:
+    digits = "".join(random.choices(string.digits, k=length))
+    return f"{prefix}{digits}"
+
+
+def _waybill_number() -> str:
+    letters = "".join(random.choices(string.ascii_uppercase, k=2))
+    digits = "".join(random.choices(string.digits, k=10))
+    return f"{letters}{digits}CN"
+
+
+_MOCK_ORDERS = [
+    {
+        "systemnumber": "SYS20260301001",
+        "waybillnumber": "EV2145664012CN",
+        "customernumber1": "DEMO-SZ-LA-001",
+        "channelid": "HK_TNT",
+        "countrycode": "US",
+        "consigneename": "Alice Johnson",
+        "consigneecity": "Los Angeles",
+        "consigneeprovince": "CA",
+        "status": "in_transit",
+        "forecastweight": 5.2,
+        "number": 2,
+        "createdate": "2026-03-20 10:30:00",
+    },
+    {
+        "systemnumber": "SYS20260301002",
+        "waybillnumber": "EV8876543210CN",
+        "customernumber1": "DEMO-SZ-LDN-002",
+        "channelid": "DHL_EXPRESS",
+        "countrycode": "GB",
+        "consigneename": "Bob Smith",
+        "consigneecity": "London",
+        "consigneeprovince": "England",
+        "status": "delivered",
+        "forecastweight": 1.8,
+        "number": 1,
+        "createdate": "2026-03-15 14:20:00",
+    },
+    {
+        "systemnumber": "SYS20260301003",
+        "waybillnumber": "EV5544332211CN",
+        "customernumber1": "DEMO-SZ-TKY-003",
+        "channelid": "FEDEX_IP",
+        "countrycode": "JP",
+        "consigneename": "Tanaka Yuki",
+        "consigneecity": "Tokyo",
+        "consigneeprovince": "Tokyo",
+        "status": "customs_clearance",
+        "forecastweight": 12.0,
+        "number": 3,
+        "createdate": "2026-03-22 09:15:00",
+    },
+]
+
+_MOCK_CHANNELS = [
+    {"channelid": "HK_TNT", "channelname": "Hong Kong TNT Express", "countrycode": "ALL"},
+    {"channelid": "DHL_EXPRESS", "channelname": "DHL International Express", "countrycode": "ALL"},
+    {"channelid": "FEDEX_IP", "channelname": "FedEx International Priority", "countrycode": "ALL"},
+    {"channelid": "UPS_WORLDWIDE", "channelname": "UPS Worldwide Express", "countrycode": "ALL"},
+    {"channelid": "EMS_STANDARD", "channelname": "China EMS Standard", "countrycode": "ALL"},
+    {"channelid": "SF_INTL", "channelname": "SF International Express", "countrycode": "ALL"},
+    {"channelid": "YANWEN_SPECIAL", "channelname": "Yanwen Special Line", "countrycode": "US,GB,DE"},
+    {"channelid": "CAINIAO_STD", "channelname": "Cainiao Standard Shipping", "countrycode": "ALL"},
+]
+
+_MOCK_DESTINATIONS = [
+    {"code": "US", "name": "United States", "name_cn": "美国"},
+    {"code": "GB", "name": "United Kingdom", "name_cn": "英国"},
+    {"code": "DE", "name": "Germany", "name_cn": "德国"},
+    {"code": "FR", "name": "France", "name_cn": "法国"},
+    {"code": "JP", "name": "Japan", "name_cn": "日本"},
+    {"code": "KR", "name": "South Korea", "name_cn": "韩国"},
+    {"code": "AU", "name": "Australia", "name_cn": "澳大利亚"},
+    {"code": "CA", "name": "Canada", "name_cn": "加拿大"},
+    {"code": "RU", "name": "Russia", "name_cn": "俄罗斯"},
+    {"code": "BR", "name": "Brazil", "name_cn": "巴西"},
+]
+
+_MOCK_CURRENCIES = [
+    {"code": "USD", "name": "US Dollar", "name_cn": "美元"},
+    {"code": "EUR", "name": "Euro", "name_cn": "欧元"},
+    {"code": "GBP", "name": "British Pound", "name_cn": "英镑"},
+    {"code": "JPY", "name": "Japanese Yen", "name_cn": "日元"},
+    {"code": "CNY", "name": "Chinese Yuan", "name_cn": "人民币"},
+    {"code": "AUD", "name": "Australian Dollar", "name_cn": "澳元"},
+    {"code": "CAD", "name": "Canadian Dollar", "name_cn": "加元"},
+]
+
+_TRACKING_EVENTS = {
+    "in_transit": [
+        {"date": "2026-03-20 10:30:00", "event": "Order created", "event_cn": "订单已创建", "location": "Shenzhen, CN"},
+        {"date": "2026-03-20 18:00:00", "event": "Picked up", "event_cn": "已揽收", "location": "Shenzhen Warehouse, CN"},
+        {"date": "2026-03-21 06:00:00", "event": "Departed facility", "event_cn": "已离开处理中心", "location": "Shenzhen Airport, CN"},
+        {"date": "2026-03-22 14:00:00", "event": "In transit", "event_cn": "运输中", "location": "Hong Kong Hub"},
+        {"date": "2026-03-24 08:00:00", "event": "Arrived at destination country", "event_cn": "已到达目的国", "location": "Los Angeles, US"},
+    ],
+    "delivered": [
+        {"date": "2026-03-15 14:20:00", "event": "Order created", "event_cn": "订单已创建", "location": "Shenzhen, CN"},
+        {"date": "2026-03-15 20:00:00", "event": "Picked up", "event_cn": "已揽收", "location": "Shenzhen Warehouse, CN"},
+        {"date": "2026-03-16 12:00:00", "event": "Departed facility", "event_cn": "已离开处理中心", "location": "Hong Kong Hub"},
+        {"date": "2026-03-18 09:00:00", "event": "Customs cleared", "event_cn": "已清关", "location": "London Heathrow, GB"},
+        {"date": "2026-03-19 10:00:00", "event": "Out for delivery", "event_cn": "派送中", "location": "London, GB"},
+        {"date": "2026-03-19 14:30:00", "event": "Delivered", "event_cn": "已签收", "location": "London, GB"},
+    ],
+    "customs_clearance": [
+        {"date": "2026-03-22 09:15:00", "event": "Order created", "event_cn": "订单已创建", "location": "Shenzhen, CN"},
+        {"date": "2026-03-22 16:00:00", "event": "Picked up", "event_cn": "已揽收", "location": "Shenzhen Warehouse, CN"},
+        {"date": "2026-03-23 08:00:00", "event": "Departed facility", "event_cn": "已离开处理中心", "location": "Shenzhen Airport, CN"},
+        {"date": "2026-03-25 06:00:00", "event": "Arrived at customs", "event_cn": "到达海关", "location": "Tokyo Narita, JP"},
+        {"date": "2026-03-25 10:00:00", "event": "Customs clearance in progress", "event_cn": "清关中", "location": "Tokyo Narita, JP"},
+    ],
+}
+
+
+class MockLogisticsAPI:
+    """Simulates the T6 cross-border logistics API."""
+
+    @staticmethod
+    def create_order(
+        channel_id: str,
+        customer_number: str,
+        country_code: str,
+        consignee_name: str,
+        consignee_address: str,
+        consignee_city: str,
+        consignee_zipcode: str,
+        consignee_province: str,
+        pieces: int,
+        weight: float,
+        items: Optional[list[dict]] = None,
+        is_battery: int = 0,
+        is_magnet: int = 0,
+        is_liquid: int = 0,
+        is_powder: int = 0,
+    ) -> dict:
+        required = {
+            "channel_id": channel_id,
+            "customer_number": customer_number,
+            "country_code": country_code,
+            "consignee_name": consignee_name,
+            "consignee_address": consignee_address,
+            "consignee_city": consignee_city,
+            "consignee_zipcode": consignee_zipcode,
+            "consignee_province": consignee_province,
+        }
+        missing = [k for k, v in required.items() if not v]
+        if missing:
+            return {"code": -1, "msg": f"Missing required fields: {', '.join(missing)}", "data": []}
+
+        valid_channels = {c["channelid"] for c in _MOCK_CHANNELS}
+        if channel_id not in valid_channels:
+            return {"code": -1, "msg": f"Invalid channel: {channel_id}. Valid: {', '.join(sorted(valid_channels))}", "data": []}
+
+        sys_number = _random_id("SYS")
+        waybill = _waybill_number()
+        return {
+            "code": 0,
+            "msg": "success",
+            "data": [{
+                "code": 0,
+                "msg": "Order created successfully",
+                "customernumber": customer_number,
+                "systemnumber": sys_number,
+                "waybillnumber": waybill,
+                "shortnumber": waybill[:10],
+                "isRemote": random.choice([True, False]),
+            }],
+        }
+
+    @staticmethod
+    def query_orders(page: int = 1, limit: int = 10, customer_number: Optional[str] = None, waybill_number: Optional[str] = None) -> dict:
+        orders = _MOCK_ORDERS
+        if customer_number:
+            orders = [o for o in orders if customer_number.lower() in o["customernumber1"].lower()]
+        if waybill_number:
+            orders = [o for o in orders if waybill_number.lower() in o["waybillnumber"].lower()]
+        start = (page - 1) * limit
+        page_data = orders[start : start + limit]
+        return {"code": 0, "msg": "success", "data": page_data, "total": len(orders), "page": page, "limit": limit}
+
+    @staticmethod
+    def delete_order(customer_number: Optional[str] = None, waybill_number: Optional[str] = None, system_number: Optional[str] = None) -> dict:
+        identifier = customer_number or waybill_number or system_number
+        if not identifier:
+            return {"code": -1, "msg": "Must provide at least one identifier", "data": []}
+        found = any(
+            o["customernumber1"] == identifier or o["waybillnumber"] == identifier or o["systemnumber"] == identifier
+            for o in _MOCK_ORDERS
+        )
+        if not found:
+            return {"code": -1, "msg": f"Order not found: {identifier}", "data": []}
+        return {"code": 0, "msg": f"Order {identifier} deleted successfully", "data": []}
+
+    @staticmethod
+    def get_waybill_number(customer_numbers: list[str]) -> dict:
+        results = []
+        for cn in customer_numbers:
+            match = next((o for o in _MOCK_ORDERS if o["customernumber1"] == cn), None)
+            if match:
+                results.append({"customernumber": cn, "systemnumber": match["systemnumber"], "waybillnumber": match["waybillnumber"]})
+            else:
+                results.append({"customernumber": cn, "systemnumber": "", "waybillnumber": "", "msg": "Not found"})
+        return {"code": 0, "msg": "success", "data": results}
+
+    @staticmethod
+    def track_shipment(waybill_numbers: Optional[list[str]] = None, system_numbers: Optional[list[str]] = None, customer_numbers: Optional[list[str]] = None) -> dict:
+        identifiers = waybill_numbers or system_numbers or customer_numbers or []
+        if not identifiers:
+            return {"code": -1, "msg": "Must provide at least one tracking number", "data": []}
+        results = []
+        for ident in identifiers:
+            match = next(
+                (o for o in _MOCK_ORDERS if ident in (o["waybillnumber"], o["systemnumber"], o["customernumber1"])),
+                None,
+            )
+            if match:
+                status = match["status"]
+                tracks = _TRACKING_EVENTS.get(status, [])
+                results.append({"waybillnumber": match["waybillnumber"], "systemnumber": match["systemnumber"], "status": status, "tracks": tracks})
+            else:
+                results.append({"waybillnumber": ident, "status": "not_found", "tracks": [], "msg": f"No tracking info for {ident}"})
+        return {"code": 0, "msg": "success", "data": results}
+
+    @staticmethod
+    def estimate_shipping_cost(channel_id: str, country_code: str, weight: float, pieces: int = 1, length: float = 0, width: float = 0, height: float = 0) -> dict:
+        valid_channels = {c["channelid"] for c in _MOCK_CHANNELS}
+        if channel_id not in valid_channels:
+            return {"code": -1, "msg": f"Invalid channel: {channel_id}", "data": []}
+        base_rates = {"HK_TNT": 45.0, "DHL_EXPRESS": 55.0, "FEDEX_IP": 50.0, "UPS_WORLDWIDE": 52.0, "EMS_STANDARD": 25.0, "SF_INTL": 35.0, "YANWEN_SPECIAL": 18.0, "CAINIAO_STD": 15.0}
+        base = base_rates.get(channel_id, 40.0)
+        vol_weight = (length * width * height) / 5000 if all([length, width, height]) else 0
+        billable_weight = max(weight, vol_weight)
+        freight = round(base * billable_weight, 2)
+        fuel_surcharge = round(freight * 0.125, 2)
+        total = round(freight + fuel_surcharge, 2)
+        return {"code": 0, "msg": "success", "data": [{"channelid": channel_id, "countrycode": country_code, "billable_weight": round(billable_weight, 2), "freight": freight, "fuel_surcharge": fuel_surcharge, "total": total, "currency": "CNY", "estimated_days": random.randint(3, 15)}]}
+
+    @staticmethod
+    def query_channels() -> dict:
+        return {"code": 0, "msg": "success", "data": _MOCK_CHANNELS}
+
+    @staticmethod
+    def query_destinations() -> dict:
+        return {"code": 0, "msg": "success", "data": _MOCK_DESTINATIONS}
+
+    @staticmethod
+    def query_currencies() -> dict:
+        return {"code": 0, "msg": "success", "data": _MOCK_CURRENCIES}
+
+    @staticmethod
+    def get_order_fees(waybill_numbers: list[str]) -> dict:
+        results = []
+        for wbn in waybill_numbers:
+            match = next((o for o in _MOCK_ORDERS if o["waybillnumber"] == wbn), None)
+            if match:
+                results.append({"waybillnumber": wbn, "freight": round(random.uniform(50, 500), 2), "fuel_surcharge": round(random.uniform(5, 50), 2), "insurance": 0.0, "remote_fee": round(random.uniform(0, 100), 2) if random.random() > 0.7 else 0.0, "total": 0, "currency": "CNY"})
+                r = results[-1]
+                r["total"] = round(r["freight"] + r["fuel_surcharge"] + r["insurance"] + r["remote_fee"], 2)
+        return {"code": 0, "msg": "success", "data": results}
