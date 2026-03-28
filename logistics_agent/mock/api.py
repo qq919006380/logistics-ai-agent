@@ -80,14 +80,14 @@ _MOCK_ORDERS = [
 ]
 
 _MOCK_CHANNELS = [
-    {"channelid": "HK_TNT", "channelname": "Hong Kong TNT Express", "countrycode": "ALL"},
-    {"channelid": "DHL_EXPRESS", "channelname": "DHL International Express", "countrycode": "ALL"},
-    {"channelid": "FEDEX_IP", "channelname": "FedEx International Priority", "countrycode": "ALL"},
-    {"channelid": "UPS_WORLDWIDE", "channelname": "UPS Worldwide Express", "countrycode": "ALL"},
-    {"channelid": "EMS_STANDARD", "channelname": "China EMS Standard", "countrycode": "ALL"},
-    {"channelid": "SF_INTL", "channelname": "SF International Express", "countrycode": "ALL"},
-    {"channelid": "YANWEN_SPECIAL", "channelname": "Yanwen Special Line", "countrycode": "US,GB,DE"},
-    {"channelid": "CAINIAO_STD", "channelname": "Cainiao Standard Shipping", "countrycode": "ALL"},
+    {"channelid": "HK_TNT", "channelname": "Hong Kong TNT Express", "channelname_cn": "香港TNT快递", "countrycode": "ALL"},
+    {"channelid": "DHL_EXPRESS", "channelname": "DHL International Express", "channelname_cn": "DHL国际快递", "countrycode": "ALL"},
+    {"channelid": "FEDEX_IP", "channelname": "FedEx International Priority", "channelname_cn": "联邦快递国际优先", "countrycode": "ALL"},
+    {"channelid": "UPS_WORLDWIDE", "channelname": "UPS Worldwide Express", "channelname_cn": "UPS全球快递", "countrycode": "ALL"},
+    {"channelid": "EMS_STANDARD", "channelname": "China EMS Standard", "channelname_cn": "EMS国际标准", "countrycode": "ALL"},
+    {"channelid": "SF_INTL", "channelname": "SF International Express", "channelname_cn": "顺丰国际快递", "countrycode": "ALL"},
+    {"channelid": "YANWEN_SPECIAL", "channelname": "Yanwen Special Line", "channelname_cn": "燕文专线", "countrycode": "US,GB,DE"},
+    {"channelid": "CAINIAO_STD", "channelname": "Cainiao Standard Shipping", "channelname_cn": "菜鸟标准快递", "countrycode": "ALL"},
 ]
 
 _MOCK_DESTINATIONS = [

@@ -102,9 +102,15 @@ Route requests to the appropriate agent:
 - **pricing_agent**: Estimating shipping costs, comparing rates between channels
 - **reference_agent**: Looking up available channels, supported countries, currencies
 
+Common Chinese aliases (map to system codes automatically):
+- Channels: 顺丰/SF=SF_INTL, DHL=DHL_EXPRESS, 联邦=FEDEX_IP, UPS=UPS_WORLDWIDE, EMS=EMS_STANDARD, 燕文=YANWEN_SPECIAL, 菜鸟=CAINIAO_STD, TNT=HK_TNT
+- Countries: 美国=US, 英国=GB, 德国=DE, 法国=FR, 日本=JP, 韩国=KR, 澳大利亚/澳洲=AU, 加拿大=CA, 俄罗斯=RU, 巴西=BR
+- Cities: 深圳=Shenzhen, 洛杉矶=Los Angeles, 伦敦=London, 东京=Tokyo, 纽约=New York
+
 Guidelines:
 - Respond in the same language the user uses (Chinese or English).
-- For complex workflows (e.g., "ship from Shenzhen to LA"), break it down:
+- When the user mentions a channel or country in Chinese, map it to the corresponding system code before calling tools.
+- For complex workflows (e.g., "从深圳寄到洛杉矶" / "ship from Shenzhen to LA"), break it down:
   1. First check available channels (reference_agent)
   2. Then estimate cost (pricing_agent)
   3. Then create the order (order_agent)
