@@ -2,7 +2,7 @@
 
 import json
 from typing import Optional
-from logistics_agent.mock import MockLogisticsAPI
+from logistics_agent.dependencies import api
 
 
 def create_order(
@@ -47,8 +47,16 @@ def create_order(
     Returns:
         Order creation result with system number and waybill number.
     """
-    items = json.loads(items_json) if items_json else None
-    return MockLogisticsAPI.create_order(
+    if items_json:
+        try:
+            items = json.loads(items_json)
+        except json.JSONDecodeError:
+            return {"code": -1, "msg": "Invalid items_json: must be valid JSON array", "data": []}
+        if not isinstance(items, list):
+            return {"code": -1, "msg": "Invalid items_json: must decode to a JSON array", "data": []}
+    else:
+        items = None
+    return api.create_order(
         channel_id=channel_id, customer_number=customer_number, country_code=country_code,
         consignee_name=consignee_name, consignee_address=consignee_address,
         consignee_city=consignee_city, consignee_zipcode=consignee_zipcode,
@@ -72,7 +80,7 @@ def query_orders(page: int = 1, limit: int = 10, customer_number: Optional[str] 
     Returns:
         Paginated list of orders with their details and statuses.
     """
-    return MockLogisticsAPI.query_orders(page=page, limit=limit, customer_number=customer_number, waybill_number=waybill_number)
+    return api.query_orders(page=page, limit=limit, customer_number=customer_number, waybill_number=waybill_number)
 
 
 def delete_order(customer_number: Optional[str] = None, waybill_number: Optional[str] = None, system_number: Optional[str] = None) -> dict:
@@ -88,7 +96,9 @@ def delete_order(customer_number: Optional[str] = None, waybill_number: Optional
     Returns:
         Deletion result with success or failure message.
     """
-    return MockLogisticsAPI.delete_order(customer_number=customer_number, waybill_number=waybill_number, system_number=system_number)
+    if not any([customer_number, waybill_number, system_number]):
+        return {"code": -1, "msg": "Must provide at least one identifier (customer_number, waybill_number, or system_number)", "data": []}
+    return api.delete_order(customer_number=customer_number, waybill_number=waybill_number, system_number=system_number)
 
 
 def get_waybill_number(customer_numbers: str) -> dict:
@@ -100,5 +110,7 @@ def get_waybill_number(customer_numbers: str) -> dict:
     Returns:
         Mapping of customer numbers to their waybill and system numbers.
     """
-    numbers = [n.strip() for n in customer_numbers.split(",")]
-    return MockLogisticsAPI.get_waybill_number(numbers)
+    numbers = [n.strip() for n in customer_numbers.split(",") if n.strip()]
+    if not numbers:
+        return {"code": -1, "msg": "customer_numbers must not be empty", "data": []}
+    return api.get_waybill_number(numbers)

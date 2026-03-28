@@ -10,12 +10,18 @@ Architecture:
 
 from google.adk.agents import Agent
 
+from .config import build_model, DEFAULT_GEMINI_MODEL
 from .tools.order_tools import create_order, query_orders, delete_order, get_waybill_number
 from .tools.tracking_tools import track_shipment
-from .tools.pricing_tools import estimate_shipping_cost
+from .tools.pricing_tools import estimate_shipping_cost, compare_shipping_costs
 from .tools.reference_tools import query_channels, query_destinations, query_currencies
 
-MODEL = "gemini-2.5-flash"
+try:
+    MODEL = build_model()
+except (ValueError, RuntimeError):
+    # Allow import without API keys (e.g., during testing)
+    # Agents won't work without valid keys at runtime
+    MODEL = DEFAULT_GEMINI_MODEL
 
 order_agent = Agent(
     name="order_agent",
@@ -67,7 +73,7 @@ When estimating costs:
 - Suggest using query_channels first if the user is unsure about available channels.
 
 Present pricing in a clear, comparable format.""",
-    tools=[estimate_shipping_cost],
+    tools=[estimate_shipping_cost, compare_shipping_costs],
 )
 
 reference_agent = Agent(
@@ -104,6 +110,11 @@ Guidelines:
   3. Then create the order (order_agent)
 - Always confirm critical actions (order creation, deletion) before executing.
 - If a user's request is ambiguous, ask for clarification.
+
+Constraints:
+- Do NOT answer logistics questions from your own knowledge -- always delegate to a sub-agent.
+- Do NOT fabricate order numbers, tracking numbers, or pricing data.
+- If the user asks about something outside logistics (weather, general chat), respond directly without delegating.
 
 You are helpful, professional, and efficient.""",
     sub_agents=[order_agent, tracking_agent, pricing_agent, reference_agent],

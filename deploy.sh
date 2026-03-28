@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Configuration
-PROJECT_ID="${GOOGLE_CLOUD_PROJECT:-narralayer-ai}"
+PROJECT_ID="${GOOGLE_CLOUD_PROJECT:?GOOGLE_CLOUD_PROJECT must be set}"
 REGION="${GOOGLE_CLOUD_REGION:-us-central1}"
 SERVICE_NAME="logistics-ai-agent"
 

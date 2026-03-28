@@ -44,8 +44,8 @@ The agent intelligently interacts with the T6 cross-border shipping system APIs 
 ### Prerequisites
 
 - Python 3.11+
-- Google Cloud SDK (`gcloud`) configured
-- A Gemini API key or GCP project with Vertex AI enabled
+- Google Cloud SDK (`gcloud`) configured for deployment
+- A `GOOGLE_API_KEY` for Gemini, or an `OPENROUTER_API_KEY` for OpenRouter
 
 ### Local Development
 
@@ -57,11 +57,16 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 
-# Set API key (get one from https://aistudio.google.com/apikey)
+# Set your API key(s)
 export GOOGLE_API_KEY="your-key-here"
+export OPENROUTER_API_KEY="your-openrouter-key-here"
+
+# Choose the active provider in code
+# logistics_agent/config.py -> ACTIVE_PROVIDER = "gemini"
+# logistics_agent/config.py -> ACTIVE_PROVIDER = "openrouter"
 
 # Run locally with ADK dev UI
-adk web ./logistics_agent
+adk web .
 
 # Run tests
 pytest tests/ -v
@@ -112,3 +117,11 @@ deploy.sh                 # One-click Cloud Run deployment
 ## API Documentation
 
 The agent is built against the [T6 Cross-Border Logistics API](http://47.115.60.18/api/doc), covering 27 endpoints across order management, tracking, pricing, and reference data.
+
+## LLM Providers
+
+The agent uses Google ADK for orchestration and supports two model providers.
+
+Secrets live in `.env`. The active provider is selected in `logistics_agent/config.py` via `ACTIVE_PROVIDER`.
+- `gemini` uses `GOOGLE_API_KEY`.
+- `openrouter` uses `OPENROUTER_API_KEY` and ADK's LiteLLM connector.

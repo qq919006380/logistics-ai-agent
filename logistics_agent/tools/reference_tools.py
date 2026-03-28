@@ -1,6 +1,6 @@
 """Reference data query tools for the logistics AI agent."""
 
-from logistics_agent.mock import MockLogisticsAPI
+from logistics_agent.dependencies import api
 
 
 def query_channels() -> dict:
@@ -12,7 +12,7 @@ def query_channels() -> dict:
     Returns:
         List of available channels with their IDs, names, and supported countries.
     """
-    return MockLogisticsAPI.query_channels()
+    return api.query_channels()
 
 
 def query_destinations() -> dict:
@@ -23,7 +23,7 @@ def query_destinations() -> dict:
     Returns:
         List of supported countries with ISO codes and names.
     """
-    return MockLogisticsAPI.query_destinations()
+    return api.query_destinations()
 
 
 def query_currencies() -> dict:
@@ -34,4 +34,4 @@ def query_currencies() -> dict:
     Returns:
         List of supported currencies with codes and names.
     """
-    return MockLogisticsAPI.query_currencies()
+    return api.query_currencies()

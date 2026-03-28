@@ -13,6 +13,10 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 
+_FUEL_SURCHARGE_RATE = 0.125  # 12.5% industry standard
+_VOLUMETRIC_DIVISOR = 5000    # cm³/kg for express shipping
+
+
 def _random_id(prefix: str = "", length: int = 13) -> str:
     digits = "".join(random.choices(string.digits, k=length))
     return f"{prefix}{digits}"
@@ -103,6 +107,18 @@ _MOCK_CURRENCIES = [
     {"code": "CAD", "name": "Canadian Dollar", "name_cn": "加元"},
 ]
 
+_VALID_CHANNEL_IDS = {c["channelid"] for c in _MOCK_CHANNELS}
+_VALID_COUNTRY_CODES = {d["code"] for d in _MOCK_DESTINATIONS}
+
+_BASE_RATES = {
+    "HK_TNT": 45.0, "DHL_EXPRESS": 55.0, "FEDEX_IP": 50.0, "UPS_WORLDWIDE": 52.0,
+    "EMS_STANDARD": 25.0, "SF_INTL": 35.0, "YANWEN_SPECIAL": 18.0, "CAINIAO_STD": 15.0,
+}
+_CHANNEL_DELIVERY_DAYS = {
+    "HK_TNT": 7, "DHL_EXPRESS": 5, "FEDEX_IP": 5, "UPS_WORLDWIDE": 6,
+    "EMS_STANDARD": 12, "SF_INTL": 8, "YANWEN_SPECIAL": 15, "CAINIAO_STD": 18,
+}
+
 _TRACKING_EVENTS = {
     "in_transit": [
         {"date": "2026-03-20 10:30:00", "event": "Order created", "event_cn": "订单已创建", "location": "Shenzhen, CN"},
@@ -131,6 +147,22 @@ _TRACKING_EVENTS = {
 
 class MockLogisticsAPI:
     """Simulates the T6 cross-border logistics API."""
+
+    @staticmethod
+    def _find_order(identifier: str) -> Optional[dict]:
+        return next(
+            (
+                order
+                for order in _MOCK_ORDERS
+                if identifier
+                in (
+                    order["customernumber1"],
+                    order["waybillnumber"],
+                    order["systemnumber"],
+                )
+            ),
+            None,
+        )
 
     @staticmethod
     def create_order(
@@ -164,12 +196,40 @@ class MockLogisticsAPI:
         if missing:
             return {"code": -1, "msg": f"Missing required fields: {', '.join(missing)}", "data": []}
 
-        valid_channels = {c["channelid"] for c in _MOCK_CHANNELS}
-        if channel_id not in valid_channels:
-            return {"code": -1, "msg": f"Invalid channel: {channel_id}. Valid: {', '.join(sorted(valid_channels))}", "data": []}
+        if channel_id not in _VALID_CHANNEL_IDS:
+            return {"code": -1, "msg": f"Invalid channel: {channel_id}. Valid: {', '.join(sorted(_VALID_CHANNEL_IDS))}", "data": []}
+
+        if country_code not in _VALID_COUNTRY_CODES:
+            return {"code": -1, "msg": f"Unsupported destination: {country_code}. Use query_destinations to see supported countries.", "data": []}
+
+        if any(o["customernumber1"] == customer_number for o in _MOCK_ORDERS):
+            return {"code": -1, "msg": f"Duplicate customer number: {customer_number}. Each order must have a unique reference.", "data": []}
+
+        if pieces < 1:
+            return {"code": -1, "msg": "pieces must be at least 1", "data": []}
+        if weight <= 0:
+            return {"code": -1, "msg": "weight must be greater than 0", "data": []}
 
         sys_number = _random_id("SYS")
         waybill = _waybill_number()
+        createdate = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        new_order = {
+            "systemnumber": sys_number,
+            "waybillnumber": waybill,
+            "customernumber1": customer_number,
+            "channelid": channel_id,
+            "countrycode": country_code,
+            "consigneename": consignee_name,
+            "consigneeaddress": consignee_address,
+            "consigneecity": consignee_city,
+            "consigneezipcode": consignee_zipcode,
+            "consigneeprovince": consignee_province,
+            "status": "created",
+            "forecastweight": weight,
+            "number": pieces,
+            "createdate": createdate,
+        }
+        _MOCK_ORDERS.append(new_order)
         return {
             "code": 0,
             "msg": "success",
@@ -180,12 +240,18 @@ class MockLogisticsAPI:
                 "systemnumber": sys_number,
                 "waybillnumber": waybill,
                 "shortnumber": waybill[:10],
-                "isRemote": random.choice([True, False]),
+                "isRemote": False,
             }],
         }
 
     @staticmethod
     def query_orders(page: int = 1, limit: int = 10, customer_number: Optional[str] = None, waybill_number: Optional[str] = None) -> dict:
+        if page < 1:
+            page = 1
+        if limit < 1:
+            limit = 10
+        elif limit > 50:
+            limit = 50
         orders = _MOCK_ORDERS
         if customer_number:
             orders = [o for o in orders if customer_number.lower() in o["customernumber1"].lower()]
@@ -200,19 +266,19 @@ class MockLogisticsAPI:
         identifier = customer_number or waybill_number or system_number
         if not identifier:
             return {"code": -1, "msg": "Must provide at least one identifier", "data": []}
-        found = any(
-            o["customernumber1"] == identifier or o["waybillnumber"] == identifier or o["systemnumber"] == identifier
-            for o in _MOCK_ORDERS
-        )
-        if not found:
+        match = MockLogisticsAPI._find_order(identifier)
+        if not match:
             return {"code": -1, "msg": f"Order not found: {identifier}", "data": []}
+        if match.get("status") not in {"created", "draft"}:
+            return {"code": -1, "msg": f"Order {identifier} cannot be deleted after pickup", "data": []}
+        _MOCK_ORDERS.remove(match)
         return {"code": 0, "msg": f"Order {identifier} deleted successfully", "data": []}
 
     @staticmethod
     def get_waybill_number(customer_numbers: list[str]) -> dict:
         results = []
         for cn in customer_numbers:
-            match = next((o for o in _MOCK_ORDERS if o["customernumber1"] == cn), None)
+            match = MockLogisticsAPI._find_order(cn)
             if match:
                 results.append({"customernumber": cn, "systemnumber": match["systemnumber"], "waybillnumber": match["waybillnumber"]})
             else:
@@ -226,13 +292,17 @@ class MockLogisticsAPI:
             return {"code": -1, "msg": "Must provide at least one tracking number", "data": []}
         results = []
         for ident in identifiers:
-            match = next(
-                (o for o in _MOCK_ORDERS if ident in (o["waybillnumber"], o["systemnumber"], o["customernumber1"])),
-                None,
-            )
+            match = MockLogisticsAPI._find_order(ident)
             if match:
                 status = match["status"]
-                tracks = _TRACKING_EVENTS.get(status, [])
+                tracks = _TRACKING_EVENTS.get(status, [
+                    {
+                        "date": match["createdate"],
+                        "event": "Order created",
+                        "event_cn": "订单已创建",
+                        "location": "Shenzhen, CN",
+                    }
+                ])
                 results.append({"waybillnumber": match["waybillnumber"], "systemnumber": match["systemnumber"], "status": status, "tracks": tracks})
             else:
                 results.append({"waybillnumber": ident, "status": "not_found", "tracks": [], "msg": f"No tracking info for {ident}"})
@@ -240,17 +310,20 @@ class MockLogisticsAPI:
 
     @staticmethod
     def estimate_shipping_cost(channel_id: str, country_code: str, weight: float, pieces: int = 1, length: float = 0, width: float = 0, height: float = 0) -> dict:
-        valid_channels = {c["channelid"] for c in _MOCK_CHANNELS}
-        if channel_id not in valid_channels:
+        if channel_id not in _VALID_CHANNEL_IDS:
             return {"code": -1, "msg": f"Invalid channel: {channel_id}", "data": []}
-        base_rates = {"HK_TNT": 45.0, "DHL_EXPRESS": 55.0, "FEDEX_IP": 50.0, "UPS_WORLDWIDE": 52.0, "EMS_STANDARD": 25.0, "SF_INTL": 35.0, "YANWEN_SPECIAL": 18.0, "CAINIAO_STD": 15.0}
-        base = base_rates.get(channel_id, 40.0)
-        vol_weight = (length * width * height) / 5000 if all([length, width, height]) else 0
+        if country_code not in _VALID_COUNTRY_CODES:
+            return {"code": -1, "msg": f"Unsupported destination: {country_code}", "data": []}
+        if weight <= 0:
+            return {"code": -1, "msg": "weight must be greater than 0", "data": []}
+        base = _BASE_RATES.get(channel_id, 40.0)
+        vol_weight = (length * width * height) / _VOLUMETRIC_DIVISOR if all([length, width, height]) else 0
         billable_weight = max(weight, vol_weight)
         freight = round(base * billable_weight, 2)
-        fuel_surcharge = round(freight * 0.125, 2)
+        fuel_surcharge = round(freight * _FUEL_SURCHARGE_RATE, 2)
         total = round(freight + fuel_surcharge, 2)
-        return {"code": 0, "msg": "success", "data": [{"channelid": channel_id, "countrycode": country_code, "billable_weight": round(billable_weight, 2), "freight": freight, "fuel_surcharge": fuel_surcharge, "total": total, "currency": "CNY", "estimated_days": random.randint(3, 15)}]}
+        estimated_days = _CHANNEL_DELIVERY_DAYS.get(channel_id, 10)
+        return {"code": 0, "msg": "success", "data": [{"channelid": channel_id, "countrycode": country_code, "billable_weight": round(billable_weight, 2), "freight": freight, "fuel_surcharge": fuel_surcharge, "total": total, "currency": "CNY", "estimated_days": estimated_days}]}
 
     @staticmethod
     def query_channels() -> dict:
@@ -264,13 +337,3 @@ class MockLogisticsAPI:
     def query_currencies() -> dict:
         return {"code": 0, "msg": "success", "data": _MOCK_CURRENCIES}
 
-    @staticmethod
-    def get_order_fees(waybill_numbers: list[str]) -> dict:
-        results = []
-        for wbn in waybill_numbers:
-            match = next((o for o in _MOCK_ORDERS if o["waybillnumber"] == wbn), None)
-            if match:
-                results.append({"waybillnumber": wbn, "freight": round(random.uniform(50, 500), 2), "fuel_surcharge": round(random.uniform(5, 50), 2), "insurance": 0.0, "remote_fee": round(random.uniform(0, 100), 2) if random.random() > 0.7 else 0.0, "total": 0, "currency": "CNY"})
-                r = results[-1]
-                r["total"] = round(r["freight"] + r["fuel_surcharge"] + r["insurance"] + r["remote_fee"], 2)
-        return {"code": 0, "msg": "success", "data": results}

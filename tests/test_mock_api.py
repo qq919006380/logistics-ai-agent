@@ -1,4 +1,5 @@
 import pytest
+
 from logistics_agent.mock.api import MockLogisticsAPI
 
 
@@ -46,6 +47,35 @@ class TestMockCreateOrder:
         )
         assert result["code"] != 0
 
+    def test_create_order_can_be_queried_tracked_and_deleted(self):
+        customer_number = "FLOW-001"
+        result = MockLogisticsAPI.create_order(
+            channel_id="HK_TNT",
+            customer_number=customer_number,
+            country_code="US",
+            consignee_name="John Doe",
+            consignee_address="123 Main St",
+            consignee_city="Los Angeles",
+            consignee_zipcode="90001",
+            consignee_province="CA",
+            pieces=1,
+            weight=2.5,
+        )
+        waybill_number = result["data"][0]["waybillnumber"]
+
+        queried = MockLogisticsAPI.query_orders(customer_number=customer_number)
+        assert any(order["customernumber1"] == customer_number for order in queried["data"])
+
+        tracked = MockLogisticsAPI.track_shipment(waybill_numbers=[waybill_number])
+        assert tracked["data"][0]["status"] == "created"
+        assert tracked["data"][0]["tracks"]
+
+        deleted = MockLogisticsAPI.delete_order(customer_number=customer_number)
+        assert deleted["code"] == 0
+
+        queried_after_delete = MockLogisticsAPI.query_orders(customer_number=customer_number)
+        assert queried_after_delete["data"] == []
+
 
 class TestMockQueryOrders:
     def test_query_orders_returns_paginated(self):
@@ -63,11 +93,30 @@ class TestMockQueryOrders:
 
 class TestMockDeleteOrder:
     def test_delete_order_success(self):
-        result = MockLogisticsAPI.delete_order(customer_number="DEMO-SZ-LA-001")
+        customer_number = "DELETE-001"
+        created = MockLogisticsAPI.create_order(
+            channel_id="HK_TNT",
+            customer_number=customer_number,
+            country_code="US",
+            consignee_name="Jane Doe",
+            consignee_address="456 Main St",
+            consignee_city="Los Angeles",
+            consignee_zipcode="90002",
+            consignee_province="CA",
+            pieces=1,
+            weight=1.0,
+        )
+        assert created["code"] == 0
+
+        result = MockLogisticsAPI.delete_order(customer_number=customer_number)
         assert result["code"] == 0
 
     def test_delete_order_not_found(self):
         result = MockLogisticsAPI.delete_order(customer_number="NONEXIST-999")
+        assert result["code"] != 0
+
+    def test_delete_order_rejects_picked_up_orders(self):
+        result = MockLogisticsAPI.delete_order(customer_number="DEMO-SZ-LA-001")
         assert result["code"] != 0
 
 
