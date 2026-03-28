@@ -53,10 +53,10 @@ When tracking:
 - Accept any identifier: waybill number, system number, or customer reference number.
 - Present tracking events in chronological order.
 - Clearly indicate the current status (in_transit, delivered, customs_clearance, etc.).
-- If a package is not found, suggest the user verify the tracking number.
+- If a package is not found, use the query_orders tool to list available orders and show them to the user so they can pick a valid one to track.
 
 Format tracking results with timestamps and locations for easy reading.""",
-    tools=[track_shipment],
+    tools=[track_shipment, query_orders],
 )
 
 pricing_agent = Agent(
