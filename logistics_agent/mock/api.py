@@ -263,9 +263,15 @@ class MockLogisticsAPI:
             orders = [o for o in orders if customer_number.lower() in o["customernumber1"].lower()]
         if waybill_number:
             orders = [o for o in orders if waybill_number.lower() in o["waybillnumber"].lower()]
+        has_filter = bool(customer_number or waybill_number)
         start = (page - 1) * limit
         page_data = orders[start : start + limit]
-        return {"code": 0, "msg": "success", "data": page_data, "total": len(orders), "page": page, "limit": limit}
+        result = {"code": 0, "msg": "success", "data": page_data, "total": len(orders), "page": page, "limit": limit}
+        if has_filter and not page_data:
+            all_orders = _MOCK_ORDERS[:limit]
+            result["msg"] = "No orders matched your filter. Here are all available orders."
+            result["available_orders"] = all_orders
+        return result
 
     @staticmethod
     def delete_order(customer_number: Optional[str] = None, waybill_number: Optional[str] = None, system_number: Optional[str] = None) -> dict:
